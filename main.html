@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>suomenlippu</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #050505; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- 1. SKENE JA KAMERA ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x02040a); // Tumma yötaivas
+        scene.fog = new THREE.FogExp2(0x02040a, 0.05); // Kevyt usva
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(6, 4, 12);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+
+        // --- 2. LIPUN TEKSTUURI ---
+        const canvas = document.createElement('canvas');
+        canvas.width = 540; canvas.height = 330;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#002f6c';
+        ctx.fillRect(0, 120, 540, 90);
+        ctx.fillRect(150, 0, 90, 330);
+        const flagTexture = new THREE.CanvasTexture(canvas);
+
+        // --- 3. OBJEKTIT ---
+
+        // Lipputanko
+        const poleGeo = new THREE.CylinderGeometry(0.08, 0.1, 12, 32);
+        const poleMat = new THREE.MeshStandardMaterial({ color: 0xcccccc, metalness: 0.8, roughness: 0.2 });
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(-4, 1, 0);
+        scene.add(pole);
+
+        const knobGeo = new THREE.SphereGeometry(0.15, 32, 32);
+        const knobMat = new THREE.MeshStandardMaterial({ color: 0xd4af37, metalness: 1, roughness: 0.1 });
+        const knob = new THREE.Mesh(knobGeo, knobMat);
+        knob.position.set(-4, 7, 0);
+        scene.add(knob);
+
+        // Lippu
+        const flagGeo = new THREE.PlaneGeometry(5, 3, 60, 60);
+        const flagMat = new THREE.MeshStandardMaterial({ 
+            map: flagTexture, 
+            side: THREE.DoubleSide,
+            roughness: 0.7 
+        });
+        const flag = new THREE.Mesh(flagGeo, flagMat);
+        flag.position.set(-1.4, 5.2, 0);
+        scene.add(flag);
+
+        // --- JOULUKUUSI ---
+        const treeGroup = new THREE.Group();
+        treeGroup.position.set(3, -5, 0);
+
+        const trunkGeo = new THREE.CylinderGeometry(0.3, 0.3, 2, 12);
+        const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3d2b1f });
+        const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+        trunk.position.y = 1;
+        treeGroup.add(trunk);
+
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x0a4d14, roughness: 0.8 });
+        for(let i = 0; i < 3; i++) {
+            const leafGeo = new THREE.ConeGeometry(2.5 - (i * 0.5), 3, 16);
+            const leaves = new THREE.Mesh(leafGeo, leafMat);
+            leaves.position.y = 3 + (i * 1.8);
+            treeGroup.add(leaves);
+        }
+        scene.add(treeGroup);
+
+        // --- REALISTINEN LUMISADE ---
+        const snowCount = 8000;
+        const snowGeo = new THREE.BufferGeometry();
+        const snowPositions = new Float32Array(snowCount * 3);
+        const snowVelocities = new Float32Array(snowCount);
+        const snowHorizontalDrift = new Float32Array(snowCount);
+
+        for (let i = 0; i < snowCount * 3; i += 3) {
+            snowPositions[i] = (Math.random() - 0.5) * 40;     // X
+            snowPositions[i + 1] = Math.random() * 20;         // Y
+            snowPositions[i + 2] = (Math.random() - 0.5) * 40; // Z
+            
+            snowVelocities[i / 3] = 0.02 + Math.random() * 0.05; // Putoamisnopeus
+            snowHorizontalDrift[i / 3] = Math.random() * 2;      // Heiluntaefekti
+        }
+
+        snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+        const snowMat = new THREE.PointsMaterial({
+            color: 0xffffff,
+            size: 0.08,
+            transparent: true,
+            opacity: 0.8
+        });
+        const snowPoints = new THREE.Points(snowGeo, snowMat);
+        scene.add(snowPoints);
+
+        // Maa (lumi)
+        const groundGeo = new THREE.PlaneGeometry(100, 100);
+        const groundMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.position.y = -5;
+        scene.add(ground);
+
+        // --- 4. VALAISTUS ---
+        const moonLight = new THREE.DirectionalLight(0xccccff, 1.5);
+        moonLight.position.set(10, 20, 10);
+        scene.add(moonLight);
+
+        const ambient = new THREE.AmbientLight(0x404040, 0.5);
+        scene.add(ambient);
+
+        // --- 5. ANIMointi ---
+        const clock = new THREE.Clock();
+
+        function animate() {
+            const t = clock.getElapsedTime();
+            
+            // Lipun liehunta
+            const pos = flagGeo.attributes.position;
+            for (let i = 0; i < pos.count; i++) {
+                const x = pos.getX(i);
+                const y = pos.getY(i);
+                const wave1 = Math.sin(x * 1.5 - t * 3) * 0.2;
+                const wave2 = Math.cos(y * 1.2 + t * 2) * 0.1;
+                const pinConstraint = (x + 2.5) / 5;
+                pos.setZ(i, (wave1 + wave2) * pinConstraint);
+            }
+            pos.needsUpdate = true;
+
+            // Lumisateen päivitys
+            const snowCoords = snowGeo.attributes.position.array;
+            for (let i = 0; i < snowCount; i++) {
+                const i3 = i * 3;
+                
+                // Putoaminen
+                snowCoords[i3 + 1] -= snowVelocities[i];
+                
+                // Sivuttainen heilahtelu (leijailu)
+                snowCoords[i3] += Math.sin(t + snowHorizontalDrift[i]) * 0.01;
+
+                // Jos hiutale menee maan alle, palauta se huipulle
+                if (snowCoords[i3 + 1] < -5) {
+                    snowCoords[i3 + 1] = 20;
+                }
+            }
+            snowGeo.attributes.position.needsUpdate = true;
+
+            controls.update();
+            renderer.render(scene, camera);
+            requestAnimationFrame(animate);
+        }
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        animate();
+    </script>
+</body>
+</html>
